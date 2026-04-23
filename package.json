@@ -1,0 +1,30 @@
+{
+  "name": "web-audio-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "基于 React + TypeScript + Web Audio API 的现代化音乐平台全栈项目",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:frontend": "pnpm --filter @web-audio/frontend dev",
+    "dev:backend": "pnpm --filter @web-audio/backend dev",
+    "build:frontend": "pnpm --filter @web-audio/frontend build",
+    "build:backend": "pnpm --filter @web-audio/backend build",
+    "start:backend": "pnpm --filter @web-audio/backend start"
+  },
+  "keywords": [
+    "web-audio",
+    "react",
+    "typescript",
+    "music-player",
+    "audio-fingerprinting",
+    "indexeddb"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "typescript": "^5.3.0"
+  }
+}
