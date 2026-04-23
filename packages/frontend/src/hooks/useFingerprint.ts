@@ -49,7 +49,7 @@ export const useFingerprint = () => {
   }, [])
 
   const generateFromAudioBuffer = useCallback(async (arrayBuffer: ArrayBuffer, songId?: string) => {
-    setState(prev => ({ ...prev, isGenerating: true, error: null })
+    setState(prev => ({ ...prev, isGenerating: true, error: null }))
     
     try {
       const fingerprint = await fingerprinter.generateFingerprint(arrayBuffer, songId)

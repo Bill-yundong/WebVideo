@@ -17,6 +17,8 @@ import {
   Minimize2
 } from 'lucide-react'
 import { usePlayerStore } from '../stores/playerStore'
+import { useDynamicTheme } from '../hooks/useDynamicTheme'
+import { colorExtractor } from '../utils/colorExtractor'
 import { Song } from '../types'
 
 interface PlayerControlsProps {
@@ -45,6 +47,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
   onVolumeChange
 }) => {
   const { isShuffle, repeatMode, setIsShuffle, setRepeatMode } = usePlayerStore()
+  const { theme, getGlowStyle } = useDynamicTheme()
   const [isLiked, setIsLiked] = useState(false)
   const [isExpanded, setIsExpanded] = useState(false)
   const progressRef = useRef<HTMLDivElement>(null)
@@ -167,8 +170,17 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
 
   const VolumeIcon = volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
 
+  const pulseScale = theme.isPulsing ? 1 + theme.pulseIntensity * 0.05 : 1
+
   return (
-    <div className="bg-spotify-light border-t border-white/10">
+    <div 
+      className="border-t transition-all duration-500 ease-out"
+      style={{ 
+        backgroundColor: theme.background,
+        borderColor: colorExtractor.hexToRgba(theme.primary, 0.2),
+        ...getGlowStyle(theme.primary, theme.pulseIntensity * 0.3, 30)
+      }}
+    >
       <div className="h-1 bg-transparent group cursor-pointer">
         <div
           ref={progressRef}
@@ -178,12 +190,26 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
           onMouseUp={handleProgressMouseUp}
           onMouseLeave={handleProgressMouseUp}
         >
-          <div className="absolute w-full h-1 bg-white/20 rounded-full">
+          <div 
+            className="absolute w-full h-1 rounded-full"
+            style={{ backgroundColor: colorExtractor.hexToRgba(theme.text, 0.2) }}
+          >
             <div 
-              className="h-full bg-white group-hover:bg-spotify-green rounded-full transition-colors"
-              style={{ width: `${progress}%` }}
+              className="h-full rounded-full transition-colors group-hover:brightness-110"
+              style={{ 
+                width: `${progress}%`,
+                backgroundColor: theme.primary,
+                transition: 'background-color 0.3s ease'
+              }}
             >
-              <div className="absolute right-0 top-1/2 -translate-y-1/2 w-3 h-3 bg-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+              <div 
+                className="absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                style={{ 
+                  backgroundColor: theme.text,
+                  left: `calc(${progress}% - 6px)`,
+                  ...getGlowStyle(theme.primary, 0.8, 10)
+                }} 
+              />
             </div>
           </div>
         </div>
@@ -193,24 +219,40 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
         <div className="flex items-center gap-3 min-w-0 w-[30%]">
           {currentSong ? (
             <>
-              <div className="w-14 h-14 flex-shrink-0 shadow-lg">
+              <div 
+                className="w-14 h-14 flex-shrink-0 rounded overflow-hidden"
+                style={getGlowStyle(theme.primary, theme.pulseIntensity * 0.5, 15)}
+              >
                 {currentSong.cover ? (
                   <img
                     src={currentSong.cover}
                     alt={currentSong.title}
-                    className="w-full h-full object-cover rounded"
+                    className="w-full h-full object-cover"
+                    style={{ 
+                      transform: `scale(${pulseScale})`,
+                      transition: 'transform 0.1s ease-out'
+                    }}
                   />
                 ) : (
-                  <div className="w-full h-full bg-spotify-lighter rounded flex items-center justify-center">
-                    <Play className="w-6 h-6 text-spotify-text" />
+                  <div 
+                    className="w-full h-full flex items-center justify-center transition-colors duration-300"
+                    style={{ backgroundColor: theme.secondary }}
+                  >
+                    <Play className="w-6 h-6" style={{ color: theme.text }} />
                   </div>
                 )}
               </div>
               <div className="min-w-0">
-                <p className="text-white text-sm font-medium truncate hover:underline cursor-pointer">
+                <p 
+                  className="text-sm font-medium truncate hover:underline cursor-pointer transition-colors duration-300"
+                  style={{ color: theme.text }}
+                >
                   {currentSong.title}
                 </p>
-                <p className="text-spotify-text text-xs truncate hover:underline cursor-pointer">
+                <p 
+                  className="text-xs truncate hover:underline cursor-pointer transition-colors duration-300"
+                  style={{ color: theme.textMuted }}
+                >
                   {currentSong.artist}
                 </p>
               </div>
@@ -219,16 +261,17 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
                 className="ml-2 flex-shrink-0 hover:scale-110 transition-transform"
               >
                 <Heart 
-                  className={`w-4 h-4 ${
-                    isLiked 
-                      ? 'text-spotify-green fill-current' 
-                      : 'text-spotify-text hover:text-white'
-                  } transition-colors`}
+                  className={`w-4 h-4 transition-colors duration-300 ${
+                    isLiked ? 'fill-current' : 'hover:text-white'
+                  }`}
+                  style={{ 
+                    color: isLiked ? theme.primary : theme.textMuted 
+                  }}
                 />
               </button>
             </>
           ) : (
-            <div className="text-spotify-text text-sm">
+            <div style={{ color: theme.textMuted }} className="text-sm">
               未选择歌曲
             </div>
           )}
@@ -238,23 +281,33 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
           <div className="flex items-center gap-4">
             <button
               onClick={toggleShuffle}
-              className={`p-1 transition-colors ${
-                isShuffle ? 'text-spotify-green' : 'text-spotify-text hover:text-white'
-              }`}
+              className="p-1 transition-colors duration-300"
+              style={{ color: isShuffle ? theme.primary : theme.textMuted }}
             >
-              <Shuffle className="w-4 h-4" />
+              <Shuffle 
+                className="w-4 h-4" 
+                style={{ 
+                  filter: isShuffle ? `drop-shadow(0 0 4px ${theme.primary})` : 'none'
+                }}
+              />
             </button>
 
             <button
               onClick={onPrevious}
-              className="text-spotify-text hover:text-white transition-colors"
+              className="transition-colors duration-200 hover:scale-110 active:scale-95"
+              style={{ color: theme.text }}
             >
               <SkipBack className="w-5 h-5 fill-current" />
             </button>
 
             <button
               onClick={onTogglePlay}
-              className="w-8 h-8 bg-white rounded-full flex items-center justify-center hover:scale-105 transition-transform"
+              className="w-8 h-8 rounded-full flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95"
+              style={{ 
+                backgroundColor: theme.text,
+                ...getGlowStyle(theme.primary, isPlaying ? theme.pulseIntensity * 0.8 : 0.3, 20),
+                transform: `scale(${pulseScale})`
+              }}
             >
               {isPlaying ? (
                 <Pause className="w-4 h-4 text-black fill-current" />
@@ -265,49 +318,72 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
 
             <button
               onClick={onNext}
-              className="text-spotify-text hover:text-white transition-colors"
+              className="transition-colors duration-200 hover:scale-110 active:scale-95"
+              style={{ color: theme.text }}
             >
               <SkipForward className="w-5 h-5 fill-current" />
             </button>
 
             <button
               onClick={toggleRepeat}
-              className={`p-1 transition-colors ${
-                repeatMode !== 'off' ? 'text-spotify-green' : 'text-spotify-text hover:text-white'
-              }`}
+              className="p-1 transition-colors duration-300"
+              style={{ color: repeatMode !== 'off' ? theme.primary : theme.textMuted }}
             >
               {repeatMode === 'one' ? (
-                <Repeat1 className="w-4 h-4" />
+                <Repeat1 
+                  className="w-4 h-4"
+                  style={{ 
+                    filter: repeatMode !== 'off' ? `drop-shadow(0 0 4px ${theme.primary})` : 'none'
+                  }}
+                />
               ) : (
-                <Repeat className="w-4 h-4" />
+                <Repeat 
+                  className="w-4 h-4"
+                  style={{ 
+                    filter: repeatMode !== 'off' ? `drop-shadow(0 0 4px ${theme.primary})` : 'none'
+                  }}
+                />
               )}
             </button>
           </div>
 
           <div className="flex items-center gap-2 w-full">
-            <span className="text-xs text-spotify-text min-w-[45px] text-right">
+            <span 
+              className="text-xs min-w-[45px] text-right transition-colors duration-300"
+              style={{ color: theme.textMuted }}
+            >
               {formatTime(currentTime)}
             </span>
-            <span className="text-xs text-spotify-text">/</span>
-            <span className="text-xs text-spotify-text min-w-[45px]">
+            <span style={{ color: theme.textMuted }} className="text-xs">/</span>
+            <span 
+              className="text-xs min-w-[45px] transition-colors duration-300"
+              style={{ color: theme.textMuted }}
+            >
               {formatTime(duration)}
             </span>
           </div>
         </div>
 
         <div className="flex items-center justify-end gap-3 w-[30%]">
-          <button className="text-spotify-text hover:text-white transition-colors">
+          <button 
+            className="transition-colors duration-200 hover:scale-110"
+            style={{ color: theme.textMuted }}
+          >
             <Mic2 className="w-4 h-4" />
           </button>
 
-          <button className="text-spotify-text hover:text-white transition-colors">
+          <button 
+            className="transition-colors duration-200 hover:scale-110"
+            style={{ color: theme.textMuted }}
+          >
             <List className="w-4 h-4" />
           </button>
 
           <div className="flex items-center gap-2">
             <button
               onClick={toggleMute}
-              className="text-spotify-text hover:text-white transition-colors"
+              className="transition-colors duration-200 hover:scale-110"
+              style={{ color: theme.textMuted }}
             >
               <VolumeIcon className="w-4 h-4" />
             </button>
@@ -320,13 +396,25 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
               onMouseUp={handleVolumeMouseUp}
               onMouseLeave={handleVolumeMouseUp}
             >
-              <div className="absolute w-full h-1 bg-white/20 rounded-full">
+              <div 
+                className="absolute w-full h-1 rounded-full"
+                style={{ backgroundColor: colorExtractor.hexToRgba(theme.text, 0.2) }}
+              >
                 <div 
-                  className="h-full bg-white group-hover:bg-spotify-green rounded-full transition-colors"
-                  style={{ width: `${volume * 100}%` }}
+                  className="h-full rounded-full transition-colors group-hover:brightness-110"
+                  style={{ 
+                    width: `${volume * 100}%`,
+                    backgroundColor: theme.primary,
+                    transition: 'background-color 0.3s ease'
+                  }}
                 >
-                  <div className="absolute right-0 top-1/2 -translate-y-1/2 w-3 h-3 bg-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity" 
-                       style={{ left: `${volume * 100}%`, transform: 'translate(-50%, -50%)' }}
+                  <div 
+                    className="absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                    style={{ 
+                      backgroundColor: theme.text,
+                      left: `calc(${volume * 100}% - 6px)`,
+                      ...getGlowStyle(theme.primary, 0.6, 8)
+                    }} 
                   />
                 </div>
               </div>
@@ -335,7 +423,8 @@ export const PlayerControls: React.FC<PlayerControlsProps> = ({
 
           <button
             onClick={() => setIsExpanded(!isExpanded)}
-            className="text-spotify-text hover:text-white transition-colors"
+            className="transition-colors duration-200 hover:scale-110"
+            style={{ color: theme.textMuted }}
           >
             {isExpanded ? (
               <Minimize2 className="w-4 h-4" />

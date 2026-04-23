@@ -91,33 +91,106 @@ export class AudioFingerprinter {
   ): Promise<AudioFingerprint> {
     const ctx = this.initAudioContext()
     
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    const mediaRecorder = new MediaRecorder(stream)
-    const chunks: Blob[] = []
+    if (ctx.state === 'suspended') {
+      await ctx.resume()
+    }
 
-    return new Promise((resolve, reject) => {
-      mediaRecorder.ondataavailable = (e) => chunks.push(e.data)
-      
-      mediaRecorder.onstop = async () => {
-        stream.getTracks().forEach(track => track.stop())
-        
-        const blob = new Blob(chunks, { type: 'audio/webm' })
-        const arrayBuffer = await blob.arrayBuffer()
-        
-        try {
-          const fingerprint = await this.generateFingerprint(arrayBuffer)
-          resolve(fingerprint)
-        } catch (error) {
-          reject(error)
-        }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('您的浏览器不支持麦克风访问功能')
+    }
+
+    let stream: MediaStream | null = null
+    
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ 
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        } 
+      })
+    } catch (error) {
+      const err = error as Error
+      if (err.name === 'NotAllowedError') {
+        throw new Error('麦克风权限被拒绝，请在浏览器设置中允许访问麦克风')
+      } else if (err.name === 'NotFoundError') {
+        throw new Error('未检测到麦克风设备，请确保设备已连接')
+      } else {
+        throw new Error(`无法访问麦克风: ${err.message}`)
       }
+    }
 
-      mediaRecorder.start()
+    try {
+      const source = ctx.createMediaStreamSource(stream)
+      const bufferSize = 2048
+      const recordedData: Float32Array[] = []
       
-      setTimeout(() => {
-        mediaRecorder.stop()
-      }, duration * 1000)
-    })
+      let scriptProcessor: ScriptProcessorNode | null = null
+      
+      try {
+        scriptProcessor = ctx.createScriptProcessor(bufferSize, 1, 1)
+        
+        return new Promise((resolve, reject) => {
+          const timeoutId = setTimeout(() => {
+            if (scriptProcessor) {
+              scriptProcessor.onaudioprocess = null
+              source.disconnect()
+              scriptProcessor.disconnect()
+            }
+            stream?.getTracks().forEach(track => track.stop())
+            
+            try {
+              const totalSamples = recordedData.reduce((sum, chunk) => sum + chunk.length, 0)
+              const mergedData = new Float32Array(totalSamples)
+              let offset = 0
+              
+              for (const chunk of recordedData) {
+                mergedData.set(chunk, offset)
+                offset += chunk.length
+              }
+              
+              const recordedBuffer = ctx.createBuffer(1, mergedData.length, ctx.sampleRate)
+              recordedBuffer.getChannelData(0).set(mergedData)
+              
+              const monoBuffer = this.convertToMono(recordedBuffer)
+              const spectrogram = this.computeSpectrogram(monoBuffer)
+              const peaks = this.findPeaks(spectrogram)
+              const hash = this.generateHash(peaks)
+              
+              const fingerprint: AudioFingerprint = {
+                id: uuidv4(),
+                songId: uuidv4(),
+                hash: this.compressHash(hash),
+                confidence: 1.0,
+                createdAt: new Date().toISOString()
+              }
+              
+              resolve(fingerprint)
+            } catch (err) {
+              const error = err as Error
+              reject(new Error(`音频处理失败: ${error.message}`))
+            }
+          }, duration * 1000)
+          
+          scriptProcessor!.onaudioprocess = (e) => {
+            const inputData = e.inputBuffer.getChannelData(0)
+            recordedData.push(new Float32Array(inputData))
+          }
+          
+          source.connect(scriptProcessor!)
+          scriptProcessor!.connect(ctx.destination)
+          
+        })
+      } catch (error) {
+        stream.getTracks().forEach(track => track.stop())
+        const err = error as Error
+        throw new Error(`音频录制失败: ${err.message}`)
+      }
+      
+    } catch (error) {
+      stream.getTracks().forEach(track => track.stop())
+      throw error
+    }
   }
 
   private convertToMono(audioBuffer: AudioBuffer): Float32Array {
@@ -148,27 +221,19 @@ export class AudioFingerprinter {
 
   private computeSpectrogram(audioData: Float32Array): number[][] {
     const { fftSize, hopSize } = this.config
-    const ctx = this.initAudioContext()
     
     const numFrames = Math.floor((audioData.length - fftSize) / hopSize) + 1
     const spectrogram: number[][] = []
-    
-    const offlineCtx = new OfflineAudioContext(1, fftSize, ctx.sampleRate)
-    const analyser = offlineCtx.createAnalyser()
-    analyser.fftSize = fftSize
-    
-    const buffer = offlineCtx.createBuffer(1, fftSize, ctx.sampleRate)
-    const buffer.getChannelData(0).set(audioData.slice(0, fftSize))
-    
-    const frequencyBinCount = analyser.frequencyBinCount
+    const frequencyBinCount = fftSize / 2
     
     for (let frame = 0; frame < numFrames; frame++) {
       const start = frame * hopSize
-      const frameData = audioData.slice(start, start + fftSize)
+      let frameData = audioData.slice(start, start + fftSize)
       
       if (frameData.length < fftSize) {
         const padded = new Float32Array(fftSize)
         padded.set(frameData)
+        frameData = padded
       }
       
       const windowed = this.applyWindow(frameData, fftSize)
@@ -188,9 +253,9 @@ export class AudioFingerprinter {
   }
 
   private applyWindow(data: Float32Array, size: number): Float32Array {
-    const windowed = new Float32Array(size)
-    for (let i = 0; i < size; i++) {
-      const hann(i, size, windowed)
+    const windowed = new Float32Array(data)
+    for (let i = 0; i < size && i < data.length; i++) {
+      this.hann(i, size, windowed)
     }
     return windowed
   }
@@ -335,7 +400,7 @@ export class AudioFingerprinter {
     
     let hash = 5381
     for (let i = 0; i < sortedHashes.length; i++) {
-      hash = ((hash << 5) + hash + sortedHashes.charCodeAt(i)
+      hash = ((hash << 5) + hash + sortedHashes.charCodeAt(i))
       hash = hash >>> 0
     }
     
